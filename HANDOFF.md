@@ -44,8 +44,8 @@ scripts/make_synthetic.py 합성 시설·인구·이동 생성 (검증용)
 1. **실제 원자료**: 서울생활이동(경기·인천→서울, 65세+, 최근 1개월), 시설 좌표, 100m 격자인구.
    이번 세션은 네트워크 정책상 `data.seoul.go.kr`, `sgis.kostat.go.kr`, `kosis.kr`, `data.go.kr` 등에 접속 불가.
    **로컬에서는 이 사이트들에 직접 접속 가능한지부터 확인.**
-2. **API 키** (`.env.example` 참고, 로컬 `.env`에 채워서 사용):
-   - `SGIS_KEY`/`SGIS_SECRET` — 필수(100m 격자 인구·고령인구)
+2. **API 키** (`.env.example` 참고). **`.env`를 읽는 코드와 자동 수집 코드는 아직 없음** — 파일을 직접 받으면 키 없이 시작 가능:
+   - `SGIS_KEY`/`SGIS_SECRET` — 선택(100m 격자 인구·고령인구). 없으면 면적 가중으로 동작
    - `SEOUL_API_KEY` — 노인복지시설·지하철역 좌표
    - `DATA_GO_KR_KEY` — 심평원 병원정보(병원·의원 좌표)
    - `KOSIS_KEY` — 선택
@@ -62,7 +62,9 @@ scripts/make_synthetic.py 합성 시설·인구·이동 생성 (검증용)
 git clone https://github.com/tmd8929-cyber/claude_Choo.git && cd claude_Choo
 git checkout claude/awesome-mccarthy-hn9nn5
 pip install -r requirements.txt
-apt-get install r-base-core r-cran-glmmtmb r-cran-data.table   # 또는 R에서 install.packages
+# R: Windows는 CRAN에서 R 설치 후 R 콘솔에서 install.packages(c("glmmTMB","data.table"))
+#    Ubuntu는 apt-get install r-base-core r-cran-glmmtmb r-cran-data.table
+# Windows에서는 bash 스크립트·줄바꿈(\)을 Git Bash에서 실행하고 Rscript가 PATH에 있어야 함
 
 cp .env.example .env   # 키 채우기
 
@@ -77,6 +79,22 @@ Rscript R/mlm_dong.R data/processed/cohort_dong.csv outputs \
   "d_acc_hospital,d_acc_clinic,d_acc_welfare,d_acc_market,d_dist_subway"
 ```
 
-## 로컬 Claude Code에 그대로 붙여넣을 프롬프트 (예시)
-> claude_Choo 저장소의 claude/awesome-mccarthy-hn9nn5 브랜치야. HANDOFF.md와 README.md 읽고
-> 이어서 진행해줘. [여기에 방금 받은 원자료/시설좌표 파일 경로, 또는 "원자료는 data/raw/에 넣어놨어" 등]
+## 다음 단계: 페르소나 데이터 결합 (미구현)
+자료: Hugging Face `nvidia/Nemotron-Personas-Korea` (합성 100만 명, 19세 이상, 약 2GB, CC BY 4.0).
+주요 컬럼: sex, age, province, district, marital_status, family_type, housing_type, education_level, occupation, hobbies_and_interests_list
+
+1. 먼저 페르소나 없이 실데이터로 기본 모형을 돌린다.
+2. 경기·인천 65세 이상을 **출발 시군구 × 성별 × 5세 연령**으로 집계한다(독거·취업·학력·취미 비율).
+   district 이름을 시군구 코드에 맞추고, 셀별 표본 수를 확인해 작은 셀은 연령을 묶는다.
+3. 변수마다 시군구 간 차이가 실제로 있는지 확인한다. 시도 단위로만 배정된 변수면 시군구 효과를 볼 수 없다.
+4. 구 단위 모형(`R/mlm_gu.R`)에 먼저 붙인다. 동 단위(`R/mlm_dong.R`)는 출발지를 합산하므로 그대로는 못 붙인다.
+   `cohort.py --with-origin`과 출발지 무선효과 추가가 필요하다.
+5. 넣기 전후의 AIC, 출발지 분산, 계수를 비교하고, 독거·학력 등은 KOSIS 실제 통계로 교차검증한다.
+
+주의: 합성 자료라 새로운 관측 정보가 아니며 일부 변수 간 독립을 가정했다. 개인 단위 연결이 아니라
+집계 특성이므로 개인 효과로 해석하지 않는다(생태학적 오류).
+
+## 로컬 Claude Code에 그대로 붙여넣을 프롬프트
+> claude_Choo 저장소의 claude/awesome-mccarthy-hn9nn5 브랜치에서 HANDOFF.md와 README.md를 읽고 이어서 해줘.
+> Windows 환경이야. 생활이동 CSV는 data/raw/에 있어. 먼저 실제 컬럼과 코드체계를 확인하고 페르소나 없이
+> 기본 모형을 돌린 다음, HANDOFF의 "페르소나 데이터 결합" 순서대로 진행해줘.
